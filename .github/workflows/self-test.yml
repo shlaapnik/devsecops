@@ -51,8 +51,18 @@ jobs:
       - name: Test the scripts
         run: uv run --frozen python -m unittest discover -s scripts
 
-      - name: Check the shell script
-        run: shellcheck scripts/bootstrap.sh
+      - name: Check the shell scripts
+        run: shellcheck scripts/bootstrap.sh .github/actions/telegram/send.sh
+
+      # Without a token the action prints the message, so this run shows it in the log.
+      - name: Dry-run the Telegram action
+        uses: ./.github/actions/telegram
+        with:
+          needs: '{"review": {"result": "failure", "outputs": {"problem": "a <b> & c"}}, "build": {"result": "success", "outputs": {}}}'
+          title: self-test
+          details: |
+            first package
+            second package
 
   canary:
     name: Canary
