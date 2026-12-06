@@ -50,7 +50,8 @@ on:
       notify:
         description: >-
           When the gate sends failed checks to Telegram: schedule (scheduled runs only, the default), failure
-          (every failed run) or never. Needs the telegram-token and telegram-chat-id secrets.
+          (every failed run) or never. Needs the telegram-token and telegram-chat-id secrets. Another value
+          fails the gate.
         type: string
         default: schedule
     secrets:
@@ -107,6 +108,13 @@ env:
         + (if (.ids | length) > 1 then " +\((.ids | length) - 1)" else "" end)))
       + (if length > 5 then ["… \(length - 5) more packages"] else [] end)
     | join("\n")
+  # The review dates of a Grype config that are before today, as line:date. Comments are examples, not
+  # exceptions. templates/devsecops.yml has the same program.
+  REVIEW_DATES: |
+    !/^[[:space:]]*#/ && match($0, /([Rr]eview (before|by)|(П|п)ересмотреть до) [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) {
+      day = substr($0, RSTART + RLENGTH - 10, 10)
+      if (day < today) print FNR ":" day
+    }
 
 jobs:
   secrets:
@@ -206,7 +214,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Upload SARIF to code scanning
+      - name: Upload SARIF to code scanning (public repositories)
         if: ${{ !cancelled() && inputs.upload-sarif && github.event.repository.private != true && steps.scan.outputs.report == 'true' }}
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -333,7 +341,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Upload SARIF to code scanning
+      - name: Upload SARIF to code scanning (public repositories)
         if: ${{ !cancelled() && inputs.upload-sarif && github.event.repository.private != true && steps.scan.outputs.report == 'true' }}
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -412,7 +420,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Upload SARIF to code scanning
+      - name: Upload SARIF to code scanning (public repositories)
         if: ${{ !cancelled() && inputs.upload-sarif && github.event.repository.private != true && steps.scan.outputs.report == 'true' }}
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -450,10 +458,15 @@ jobs:
         id: scan
         env:
           SEVERITY: ${{ inputs.fail-on-severity }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/devsecops"
           mkdir -p "$out" "$RUNNER_TEMP/home/tmp"
+          prefix=""
+          if [[ "$SCAN_PATH" != "." ]]; then
+            prefix="$SCAN_PATH/"
+          fi
           # Only vulnerabilities with a fix: anything else cannot be solved by an update.
           # Grype reads .grype.yaml from the scanned directory for reviewed ignores and excluded paths.
           status=0
@@ -471,11 +484,33 @@ jobs:
             def rank: {"negligible": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}[ascii_downcase] // 0;
             [.matches[] | select((.vulnerability.severity | rank) >= ($threshold | rank))] | length
           ' "$out/grype-source.json")
+          top=$(jq -r --arg threshold "$SEVERITY" "$TOP_PACKAGES" "$out/grype-source.json")
+
+          # A reviewed exception names the day to look at it again: "Review by 2027-01-31". A passed day
+          # is a warning. A scheduled run also counts it, so the nightly run turns red and reaches Telegram.
+          today=$(date -u +%F)
+          for config in .grype.yaml .grype.yml .grype/config.yaml .grype/config.yml; do
+            if [[ ! -f "$SCAN_PATH/$config" ]]; then
+              continue
+            fi
+            overdue=$(awk -v today="$today" "$REVIEW_DATES" "$SCAN_PATH/$config")
+            if [[ -z "$overdue" ]]; then
+              continue
+            fi
+            while IFS=: read -r line day; do
+              echo "::warning file=$prefix$config,line=$line,title=Review date::The review date $day of this exception has passed. Drop the exception if a fix is out, or set a new date."
+            done <<< "$overdue"
+            if [[ "$EVENT" == schedule ]]; then
+              findings=$((findings + $(wc -l <<< "$overdue")))
+              days=$(cut -d : -f 2 <<< "$overdue" | sort -u | paste -sd ' ' -)
+              top+="${top:+$'\n'}$prefix$config: review date passed ($days)"
+            fi
+          done
           {
             echo "findings=$findings"
             echo "report=true"
             echo "top<<DEVSECOPS_TOP"
-            jq -r --arg threshold "$SEVERITY" "$TOP_PACKAGES" "$out/grype-source.json"
+            echo "$top"
             echo "DEVSECOPS_TOP"
           } >> "$GITHUB_OUTPUT"
 
@@ -488,7 +523,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Upload SARIF to code scanning
+      - name: Upload SARIF to code scanning (public repositories)
         if: ${{ !cancelled() && inputs.upload-sarif && github.event.repository.private != true && steps.scan.outputs.report == 'true' }}
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -502,7 +537,7 @@ jobs:
           FINDINGS: ${{ steps.scan.outputs.findings }}
           SEVERITY: ${{ inputs.fail-on-severity }}
         run: |
-          echo "::error title=Dependencies::$FINDINGS fixable vulnerabilit(ies) at $SEVERITY or above. Update them or merge the Renovate PR."
+          echo "::error title=Dependencies::$FINDINGS blocking finding(s): fixable vulnerabilities at $SEVERITY or above, or in a scheduled run exceptions past their review date. Update the dependencies or merge the Renovate PR, review the exceptions."
           exit 1
 
   dockerfiles:
@@ -566,7 +601,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Upload SARIF to code scanning
+      - name: Upload SARIF to code scanning (public repositories)
         if: ${{ !cancelled() && inputs.upload-sarif && github.event.repository.private != true && steps.scan.outputs.report == 'true' }}
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -612,8 +647,14 @@ jobs:
           image_dir="$RUNNER_TEMP/image"
           mkdir -p "$out" "$image_dir" "$RUNNER_TEMP/home/tmp"
           cd "$SCAN_PATH"
+          # A project without a Dockerfile has nothing to build. A Dockerfile that the caller names must
+          # exist: a moved or renamed one would otherwise pass as a clean image.
           if [[ ! -f "$DOCKERFILE" ]]; then
-            echo "No $DOCKERFILE here, nothing to build"
+            if [[ "$DOCKERFILE" != Dockerfile ]]; then
+              echo "::error title=Image::$DOCKERFILE does not exist in $SCAN_PATH. Fix the dockerfile input or skip the image check."
+              exit 1
+            fi
+            echo "No Dockerfile here, nothing to build"
             echo "findings=0" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -664,7 +705,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Upload SARIF to code scanning
+      - name: Upload SARIF to code scanning (public repositories)
         if: ${{ !cancelled() && inputs.upload-sarif && github.event.repository.private != true && steps.scan.outputs.report == 'true' }}
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -693,6 +734,9 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           ENFORCE: ${{ inputs.enforce }}
+          NOTIFY: ${{ inputs.notify }}
+          UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+          PRIVATE: ${{ github.event.repository.private }}
         run: |
           set -euo pipefail
           {
@@ -707,7 +751,17 @@ jobs:
             jq -r 'to_entries[] | "| \(.key) | \(.value.result) | \(.value.outputs.findings // "–") |"' <<< "$NEEDS"
             echo
             echo "Reports and SBOMs are in the run artifacts."
+            if [[ "$UPLOAD_SARIF" != "true" ]]; then
+              echo "SARIF does not go to code scanning: upload-sarif is false."
+            elif [[ "$PRIVATE" == "true" ]]; then
+              echo "SARIF does not go to code scanning: the repository is private, and code scanning there needs GitHub Code Security."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
+          # A misspelt notify would turn the alerts off without a word.
+          if [[ ! "$NOTIFY" =~ ^(schedule|failure|never)$ ]]; then
+            echo "::error title=DevSecOps::notify is \"$NOTIFY\", it must be schedule, failure or never"
+            exit 1
+          fi
           failed=$(jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")' <<< "$NEEDS")
           if [[ -n "$failed" ]]; then
             echo "::error title=DevSecOps::Failed checks: $failed"
@@ -715,9 +769,12 @@ jobs:
           fi
 
       # The nightly run finds CVEs published after a release: the team hears of them without opening CI.
+      # A cancelled run, for example one replaced by a newer push, sends nothing. The same message comes
+      # from .github/actions/telegram/send.sh: a called workflow cannot run the files of its repository.
       - name: Send the failed checks to Telegram
         if: >-
-          ${{ failure() && (inputs.notify == 'failure' || (inputs.notify == 'schedule' && github.event_name == 'schedule')) }}
+          ${{ failure() && !cancelled()
+          && (inputs.notify == 'failure' || (inputs.notify == 'schedule' && github.event_name == 'schedule')) }}
         env:
           NEEDS: ${{ toJSON(needs) }}
           TOKEN: ${{ secrets.telegram-token }}
