@@ -70,7 +70,9 @@ Grype показывает значение EPSS для каждой уязви�
 
 Каждая job сохраняет отчёты в артефактах запуска. Отчёты — это файлы SARIF и SBOM в формате
 CycloneDX. В публичных репозиториях GitHub пайплайн также отправляет SARIF в Code Scanning.
-В GitLab job публикуют отчёты SAST, CycloneDX и Code Quality.
+В приватном репозитории Code Scanning требует GitHub Code Security, поэтому шаг отправки
+пропускается, и сводка запуска об этом пишет. В GitLab job публикуют отчёты SAST, CycloneDX и
+Code Quality.
 
 ## Установка в GitHub
 
@@ -144,7 +146,7 @@ Job используют такие коды выхода:
 | --- | --- | --- |
 | 0 | Сканер не нашёл проблем. | passed |
 | 1 | Сканер нашёл проблемы, `enforce` равен `true`. | failed |
-| 2 | Сканер нашёл проблемы и `enforce` равен `false`, или изменился файл исключений. | passed с предупреждением |
+| 2 | Сканер нашёл проблемы и `enforce` равен `false`, изменился файл исключений или у исключения прошла дата пересмотра. | passed с предупреждением |
 | 3 | Сканер не сработал. | failed |
 
 Репозиторий можно зеркалировать в ваш GitLab. Тогда используйте файл как CI/CD-компонент:
@@ -186,7 +188,39 @@ Run and reports
 
 По умолчанию сообщение приходит только после запуска по расписанию: красные pull request видны и
 так. Input `notify` меняет это: `failure` шлёт сообщение после каждого упавшего запуска, `never`
-отключает отправку. Без секретов или переменных пайплайн только пишет об этом в лог.
+отключает отправку. Другое значение роняет гейт, чтобы опечатка не отключила уведомления. Без
+секретов или переменных пайплайн только пишет об этом в лог.
+
+ПРИМЕЧАНИЕ: `schedule` — это событие `schedule`. Ручной запуск ночного workflow сообщений не шлёт.
+Когда у аккаунта кончились минуты Actions, ни одна job не стартует и сообщение не уходит:
+[скан на сервере](#скан-образов-на-сервере) от CI не зависит.
+
+### Уведомления от своих проверок
+
+Гейт сообщает только о своих проверках. Проверка вашего проекта, например job, которая ищет новый
+релиз бинарника, невидимого для Grype, шлёт такое же сообщение через action
+[telegram](.github/actions/telegram/action.yml):
+
+```yaml
+  nightly-telegram:
+    name: Telegram
+    needs: [ffmpeg-release]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: shlaapnik/devsecops/.github/actions/telegram@<commit-sha> # vX.Y.Z
+        with:
+          token: ${{ secrets.DEVSECOPS_TELEGRAM_TOKEN }}
+          chat-id: ${{ secrets.DEVSECOPS_TELEGRAM_CHAT_ID }}
+          needs: ${{ toJSON(needs) }}
+          title: nightly checks
+```
+
+В сообщении каждая упавшая job из `needs` и в скобках её output `problem` или `findings`. В шаге
+в конце самой упавшей job передайте `failed` вместо `needs`. `details` добавляет строки, по пункту
+на строку. Без токена или id чата action печатает сообщение.
 
 ## Скан образов на сервере
 
@@ -307,10 +341,10 @@ Renovate не знает, совместима ли новая версия. Ren
 | `secrets-confidence` | `medium` | Минимальная уверенность Betterleaks, которую показывает отчёт. |
 | `semgrep-config` | `p/default` | Наборы правил Semgrep через пробел. Папку `.semgrep/` пайплайн добавляет сам. |
 | `semgrep-args` | пусто | Дополнительные аргументы Semgrep. |
-| `dockerfile` | `Dockerfile` | Dockerfile для проверки образа. |
+| `dockerfile` | `Dockerfile` | Dockerfile для проверки образа. Без него проверка проходит, но Dockerfile, который вы задали, должен существовать. |
 | `docker-context` | `.` | Контекст сборки для проверки образа. |
 | `path` | `.` | Папка, которую надо проверить в монорепозитории. |
-| `upload-sarif` | `true` | Только GitHub. Отправляет SARIF в Code Scanning. Приватные репозитории пайплайн пропускает. |
+| `upload-sarif` | `true` | Только GitHub. Отправляет SARIF в Code Scanning в публичных репозиториях. Сводка запуска пишет, когда SARIF туда не уходит. |
 | `report-name` | `devsecops` | Только GitHub. Префикс артефактов, если один запуск вызывает workflow два раза. |
 | `stage` | `test` | Только GitLab. Стадия job. |
 | `merge-request-pipelines` | `false` | Только GitLab. `true`, если в проекте есть пайплайны merge request. |
@@ -386,7 +420,7 @@ Renovate не знает, совместима ли новая версия. Ren
 Чтобы создать baseline секретов, сначала замените секреты. Затем выполните команду:
 
 ```bash
-docker run --rm -v "$PWD:/src" -w /src ghcr.io/betterleaks/betterleaks:v1.10.0 \
+docker run --rm -v "$PWD:/src" -w /src ghcr.io/betterleaks/betterleaks:v1.10.1 \
   git --redact --confidence medium --exit-code 0 \
   --report-format json --report-path .devsecops/betterleaks-baseline.json .
 ```
@@ -396,8 +430,13 @@ docker run --rm -v "$PWD:/src" -w /src ghcr.io/betterleaks/betterleaks:v1.10.0 \
 ```yaml
 ignore:
   - vulnerability: GHSA-xxxx-xxxx-xxxx
-    reason: Проект не вызывает уязвимый код. Пересмотреть до 2026-12-15.
+    reason: Проект не вызывает уязвимый код. Пересмотреть до 2027-06-30.
 ```
+
+Проверка зависимостей читает даты пересмотра: `Пересмотреть до`, `Review by` или `Review before`,
+затем дата в виде `ГГГГ-ММ-ДД`. Строки-комментарии — это примеры, они не считаются. На следующий
+день после даты каждый запуск показывает предупреждение на этой строке, а запуск по расписанию
+падает, и дата приходит в Telegram. Pull request и деплой пересмотра не ждут.
 
 ## ИИ-агенты
 
@@ -426,6 +465,13 @@ ignore:
 - Semgrep скачивает `p/default` из реестра при каждом запуске. Новые правила могут появиться
   без изменений в этом репозитории.
 - GitHub отключает запуски по расписанию, если в репозитории 60 дней нет активности.
+- Бинарник вне пакетного менеджера Grype находит только по строке версии. Например, сборки FFmpeg
+  от BtbN пишут `n9.1-7-g…`, а Grype ждёт `9.1`, поэтому их не видит. Следите за таким бинарником
+  своей проверкой его релизов и шлите её падения через action
+  [telegram](#уведомления-от-своих-проверок).
+- В приватном репозитории каждая job стоит минимум одну минуту Actions. Ночной запуск ищет новые
+  уязвимости, ему нужны только `deps` и `image`, например:
+  `skip: ${{ github.event_name == 'schedule' && 'secrets,ci,sast,dockerfiles' || '' }}`.
 - Проверка образа собирает образ без build args и секретов.
 - kaniko нужны учётные данные реестра для приватного базового образа.
 - GitLab.com ограничивает размер артефакта 1 ГБ. Большой образ может превысить этот предел.
@@ -448,6 +494,7 @@ ignore:
 .github/workflows/self-test.yml  Сканирование и линт этого репозитория, запуски на canary.
 .github/workflows/release.yml    Еженедельный patch-релиз.
 .github/workflows/cooldown.yml   Merge обновлений образов с ghcr.io через 7 дней после релиза.
+.github/actions/telegram/        Уведомление в Telegram для проверок проекта.
 templates/devsecops.yml          CI/CD-компонент для GitLab.
 default.json                     Общий пресет Renovate для проектов.
 renovate.json                    Конфигурация Renovate этого репозитория.
