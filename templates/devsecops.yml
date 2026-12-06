@@ -93,6 +93,10 @@ spec:
         echo "DevSecOps: exception files changed, review them before merging."
         exit 2
       fi
+      if [ "${DEVSECOPS_REVIEW_DUE:-0}" != "0" ]; then
+        echo "DevSecOps: exceptions are past their review date, review them."
+        exit 2
+      fi
 
 devsecops-secrets:
   extends: .devsecops-base
@@ -252,6 +256,40 @@ devsecops-deps:
         2) DEVSECOPS_FOUND=1 ;;
         *) echo "Grype exited with code $status"; exit 3 ;;
       esac
+    - |
+      # A reviewed exception names the day to look at it again: "Review by 2027-01-31". A passed day is a
+      # warning. A scheduled pipeline also counts it, so the job fails and the day reaches Telegram.
+      # The awk program is REVIEW_DATES of .github/workflows/scan.yml.
+      today=$(date -u +%Y-%m-%d)
+      for config in .grype.yaml .grype.yml .grype/config.yaml .grype/config.yml; do
+        if [ ! -f "$config" ]; then
+          continue
+        fi
+        overdue=$(awk -v today="$today" '
+          !/^[[:space:]]*#/ && match($0, /([Rr]eview (before|by)|(П|п)ересмотреть до) [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) {
+            day = substr($0, RSTART + RLENGTH - 10, 10)
+            if (day < today) print FNR ":" day
+          }
+        ' "$config")
+        if [ -z "$overdue" ]; then
+          continue
+        fi
+        for entry in $overdue; do
+          echo "$config, line ${entry%%:*}: the review date ${entry#*:} of this exception has passed"
+        done
+        days=$(echo "$overdue" | cut -d : -f 2 | sort -u | tr '\n' ' ')
+        file="$config"
+        if [ "$DEVSECOPS_PATH" != "." ]; then
+          file="$DEVSECOPS_PATH/$config"
+        fi
+        # The notify job lists this line.
+        echo "$file: review date passed (${days% })" >> "$DEVSECOPS_REPORTS/grype-review.txt"
+        if [ "$CI_PIPELINE_SOURCE" = schedule ]; then
+          DEVSECOPS_FOUND=1
+        else
+          DEVSECOPS_REVIEW_DUE=1
+        fi
+      done
     - !reference [.devsecops-finish, script]
   artifacts:
     reports:
@@ -319,11 +357,16 @@ devsecops-image-build:
     - mkdir -p "$CI_PROJECT_DIR/devsecops-image"
     - cd "$CI_PROJECT_DIR/$DEVSECOPS_PATH"
     - |
+      # A project without a Dockerfile has nothing to build. A Dockerfile that the include names must
+      # exist: a moved or renamed one would otherwise pass as a clean image.
       if [ -f "$DEVSECOPS_DOCKERFILE" ]; then
         /kaniko/executor --context "dir://$PWD/$DEVSECOPS_DOCKER_CONTEXT" --dockerfile "$PWD/$DEVSECOPS_DOCKERFILE" \
           --no-push --destination devsecops-scan:local --tar-path "$CI_PROJECT_DIR/devsecops-image/image.tar"
+      elif [ "$DEVSECOPS_DOCKERFILE" != Dockerfile ]; then
+        echo "$DEVSECOPS_DOCKERFILE is not found (path: $DEVSECOPS_PATH). Fix the dockerfile input or skip the image check."
+        exit 1
       else
-        echo "No $DEVSECOPS_DOCKERFILE here, nothing to build"
+        echo "No Dockerfile here, nothing to build"
       fi
   artifacts:
     when: on_success
@@ -437,6 +480,9 @@ devsecops-notify:
               lines.append("• " + html.escape(f"{name} {version} → {fix}: {ids[0]} {p['severity']}{more}"))
           if len(worst) > 5:
               lines.append(f"… {len(worst) - 5} more packages")
+      review = pathlib.Path(env["CI_PROJECT_DIR"], "devsecops-reports", "grype-review.txt")
+      if review.is_file():
+          lines += ["• " + html.escape(line) for line in review.read_text().splitlines() if line]
       lines.append(f'<a href="{html.escape(env["CI_PIPELINE_URL"])}">Pipeline and reports</a>')
       body = urllib.parse.urlencode({
           "chat_id": chat, "text": "\n".join(lines), "parse_mode": "HTML",

@@ -71,8 +71,9 @@ Grype shows the EPSS value for each vulnerability. EPSS is the probability that 
 the vulnerability in the next 30 days.
 
 Each job keeps its reports as run artifacts. The reports are SARIF files and CycloneDX SBOM files.
-In public GitHub repositories, the pipeline also sends the SARIF files to code scanning. On GitLab,
-the jobs publish SAST, CycloneDX and code quality reports.
+In public GitHub repositories, the pipeline also sends the SARIF files to code scanning. In a
+private repository code scanning needs GitHub Code Security, so the upload step is skipped and the
+run summary says so. On GitLab, the jobs publish SAST, CycloneDX and code quality reports.
 
 ## Install on GitHub
 
@@ -145,7 +146,7 @@ The jobs use these exit codes:
 | --- | --- | --- |
 | 0 | The scanner found no issues. | passed |
 | 1 | The scanner found issues and `enforce` is `true`. | failed |
-| 2 | The scanner found issues and `enforce` is `false`, or an exception file changed. | passed with a warning |
+| 2 | The scanner found issues and `enforce` is `false`, an exception file changed, or an exception is past its review date. | passed with a warning |
 | 3 | The scanner did not work. | failed |
 
 You can also mirror this repository to your GitLab instance. Then use the file as a CI/CD
@@ -186,8 +187,40 @@ The other packages and the findings of the other scanners are in the run reports
    `DEVSECOPS_TELEGRAM_CHAT_ID`. The `devsecops-notify` job sends the message.
 
 By default only a scheduled run sends a message: a red pull request is visible anyway. The `notify`
-input changes that: `failure` sends one after every failed run, `never` turns them off. Without the
-secrets or variables the pipeline only logs that no message went out.
+input changes that: `failure` sends one after every failed run, `never` turns them off. Another
+value fails the gate, so a typo cannot turn the alerts off. Without the secrets or variables the
+pipeline only logs that no message went out.
+
+NOTE: `schedule` means the `schedule` event. A manual run of the nightly workflow sends nothing. When
+the account has no Actions minutes left, no job starts and no message goes out: the
+[server scan](#scan-the-images-on-a-server) does not depend on CI.
+
+### Alerts from your own checks
+
+The gate reports only its own checks. A check of your project, for example a job that looks for a
+new release of a binary that Grype does not see, sends the same message with the
+[telegram](.github/actions/telegram/action.yml) action:
+
+```yaml
+  nightly-telegram:
+    name: Telegram
+    needs: [ffmpeg-release]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: shlaapnik/devsecops/.github/actions/telegram@<commit-sha> # vX.Y.Z
+        with:
+          token: ${{ secrets.DEVSECOPS_TELEGRAM_TOKEN }}
+          chat-id: ${{ secrets.DEVSECOPS_TELEGRAM_CHAT_ID }}
+          needs: ${{ toJSON(needs) }}
+          title: nightly checks
+```
+
+The message lists each failed job of `needs` with its `problem` or `findings` output in brackets.
+In a step at the end of the failed job itself, pass `failed` in place of `needs`. `details` adds
+lines, one bullet each. Without a token or a chat id the action prints the message.
 
 ## Scan the images on a server
 
@@ -310,10 +343,10 @@ can fail.
 | `secrets-confidence` | `medium` | The lowest Betterleaks confidence that the report shows. |
 | `semgrep-config` | `p/default` | Semgrep rulesets, with spaces. The pipeline adds the `.semgrep/` directory automatically. |
 | `semgrep-args` | empty | More Semgrep arguments. |
-| `dockerfile` | `Dockerfile` | The Dockerfile for the image check. |
+| `dockerfile` | `Dockerfile` | The Dockerfile for the image check. Without it the check passes, but a Dockerfile that you name must exist. |
 | `docker-context` | `.` | The build context for the image check. |
 | `path` | `.` | The directory to scan in a monorepo. |
-| `upload-sarif` | `true` | GitHub only. Sends SARIF to code scanning. The pipeline skips private repositories. |
+| `upload-sarif` | `true` | GitHub only. Sends SARIF to code scanning in public repositories. The run summary says when SARIF does not go there. |
 | `report-name` | `devsecops` | GitHub only. The artifact prefix, if one run calls the workflow two times. |
 | `stage` | `test` | GitLab only. The stage of the jobs. |
 | `merge-request-pipelines` | `false` | GitLab only. Set `true` if the project runs merge request pipelines. |
@@ -389,7 +422,7 @@ The script does not change or replace a file that exists:
 To make a baseline of secrets, replace the secrets first. Then run this command:
 
 ```bash
-docker run --rm -v "$PWD:/src" -w /src ghcr.io/betterleaks/betterleaks:v1.10.0 \
+docker run --rm -v "$PWD:/src" -w /src ghcr.io/betterleaks/betterleaks:v1.10.1 \
   git --redact --confidence medium --exit-code 0 \
   --report-format json --report-path .devsecops/betterleaks-baseline.json .
 ```
@@ -399,8 +432,13 @@ Example of `.grype.yaml`:
 ```yaml
 ignore:
   - vulnerability: GHSA-xxxx-xxxx-xxxx
-    reason: The project does not call the vulnerable code. Review before 2026-12-15.
+    reason: The project does not call the vulnerable code. Review by 2027-06-30.
 ```
+
+The dependency check reads the review dates: `Review by`, `Review before` or `Пересмотреть до`, then
+the date as `YYYY-MM-DD`. Comment lines are examples and do not count. The day after the date, each
+run shows a warning on that line, and a scheduled run fails, so the date reaches Telegram. A pull
+request or a deploy does not wait for the review.
 
 ## AI agents
 
@@ -429,6 +467,13 @@ Use an AI agent for these tasks:
 - Semgrep downloads `p/default` from its registry in each run. New rules can appear without a
   change in this repository.
 - GitHub stops scheduled workflows after 60 days without activity in the repository.
+- Grype finds a binary outside a package manager only by its version string. For example, the
+  FFmpeg builds of BtbN print `n9.1-7-g…`, and Grype expects `9.1`, so it does not see them. Watch
+  such a binary with your own check of its releases, and send its failures with the
+  [telegram](#alerts-from-your-own-checks) action.
+- On a private repository each job costs at least one Actions minute. The nightly run looks for new
+  vulnerabilities, so it needs only `deps` and `image`: for example,
+  `skip: ${{ github.event_name == 'schedule' && 'secrets,ci,sast,dockerfiles' || '' }}`.
 - The image check builds the image without build arguments or secrets.
 - kaniko must have registry credentials for a private base image.
 - GitLab.com limits each artifact to 1 GB. A large image can be larger than this limit.
@@ -452,6 +497,7 @@ Use an AI agent for these tasks:
 .github/workflows/self-test.yml  The scan and lint of this repository, and the canary runs.
 .github/workflows/release.yml    The weekly patch release.
 .github/workflows/cooldown.yml   The merge of ghcr.io image updates 7 days after the release.
+.github/actions/telegram/        The Telegram alert for the checks of a project.
 templates/devsecops.yml          The GitLab CI/CD component.
 default.json                     The shared Renovate preset for projects.
 renovate.json                    The Renovate configuration of this repository.
