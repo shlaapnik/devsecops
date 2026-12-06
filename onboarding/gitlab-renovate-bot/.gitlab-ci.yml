@@ -9,6 +9,6 @@
 include:
   - project: renovate-bot/renovate-runner
     file: /templates/renovate.gitlab-ci.yml
-    ref: v26.1.0
-  # On a self-hosted GitLab without that project:
-  # - remote: https://gitlab.com/renovate-bot/renovate-runner/-/raw/v26.1.0/templates/renovate.gitlab-ci.yml
+    ref: v27.0.0
+  # On a self-hosted GitLab without that project, include the same file by URL, with the ref above:
+  # - remote: https://gitlab.com/renovate-bot/renovate-runner/-/raw/<ref>/templates/renovate.gitlab-ci.yml
