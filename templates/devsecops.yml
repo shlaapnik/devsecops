@@ -363,7 +363,7 @@ devsecops-image-build:
         /kaniko/executor --context "dir://$PWD/$DEVSECOPS_DOCKER_CONTEXT" --dockerfile "$PWD/$DEVSECOPS_DOCKERFILE" \
           --no-push --destination devsecops-scan:local --tar-path "$CI_PROJECT_DIR/devsecops-image/image.tar"
       elif [ "$DEVSECOPS_DOCKERFILE" != Dockerfile ]; then
-        echo "$DEVSECOPS_DOCKERFILE does not exist in $DEVSECOPS_PATH. Fix the dockerfile input or skip the image check."
+        echo "$DEVSECOPS_DOCKERFILE is not found (path: $DEVSECOPS_PATH). Fix the dockerfile input or skip the image check."
         exit 1
       else
         echo "No Dockerfile here, nothing to build"

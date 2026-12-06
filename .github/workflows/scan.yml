@@ -651,7 +651,7 @@ jobs:
           # exist: a moved or renamed one would otherwise pass as a clean image.
           if [[ ! -f "$DOCKERFILE" ]]; then
             if [[ "$DOCKERFILE" != Dockerfile ]]; then
-              echo "::error title=Image::$DOCKERFILE does not exist in $SCAN_PATH. Fix the dockerfile input or skip the image check."
+              echo "::error title=Image::$DOCKERFILE is not found (path: $SCAN_PATH). Fix the dockerfile input or skip the image check."
               exit 1
             fi
             echo "No Dockerfile here, nothing to build"
