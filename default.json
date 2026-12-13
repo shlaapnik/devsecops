@@ -29,6 +29,12 @@
   ],
   "packageRules": [
     {
+      "description": "config:best-practices waits only 3 days for npm (security:minimumReleaseAgeNpm, a package rule over the top-level 7 days): npm releases wait 7 days like the rest",
+      "matchDatasources": ["npm"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
       "description": "Patch, pin and digest updates merge once all checks pass",
       "matchUpdateTypes": ["patch", "pin", "pinDigest", "digest"],
       "automerge": true
