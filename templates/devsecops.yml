@@ -150,7 +150,7 @@ devsecops-secrets:
         changed=$({
           git diff --name-only "$base" HEAD -- \
             .betterleaksignore .gitleaksignore .betterleaks.toml .gitleaks.toml .semgrepignore .semgrep \
-            .grype.yaml .grype.yml .grype .hadolint.yaml .hadolint.yml .poutine.yml .github/poutine.yml .devsecops
+            .grype.yaml .grype.yml .grype .hadolint.yaml .hadolint.yml .hadolintignore .poutine.yml .github/poutine.yml .devsecops
           # The CI configuration can turn checks off.
           git -C "$CI_PROJECT_DIR" diff --name-only \
             -G 'enforce|skip|fail-on-severity|secrets-confidence|semgrep-config|semgrep-args' \
@@ -309,9 +309,20 @@ devsecops-dockerfiles:
     - cd "$CI_PROJECT_DIR/$DEVSECOPS_PATH"
     - |
       DEVSECOPS_FOUND=0
+      # A Dockerfile that is wrong on purpose, for example a test input, is listed in .hadolintignore.
+      set --
+      if [ -f .hadolintignore ]; then
+        while IFS= read -r pattern || [ -n "$pattern" ]; do
+          pattern=${pattern%"$(printf '\r')"}
+          case "$pattern" in ''|'#'*) continue ;; esac
+          pattern=${pattern#./}
+          pattern=${pattern%/}
+          set -- "$@" ! -path "./$pattern" ! -path "./$pattern/*"
+        done < .hadolintignore
+      fi
       files=$(find . -type f \
         \( -name Dockerfile -o -name 'Dockerfile.*' -o -name '*.Dockerfile' -o -name '*.dockerfile' -o -name Containerfile \) \
-        ! -path './.git/*' ! -path '*/node_modules/*' | sort)
+        ! -path './.git/*' ! -path '*/node_modules/*' "$@" | sort)
       if [ -n "$files" ]; then
         set -f
         # shellcheck disable=SC2086 # one file per word

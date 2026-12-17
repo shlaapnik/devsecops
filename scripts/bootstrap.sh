@@ -186,7 +186,7 @@ fi
 
 if ! found=$(existing .pre-commit-config.yaml); then
   copy .pre-commit-config.yaml
-elif grep -q betterleaks "$target/$found"; then
+elif grep -q "github.com/betterleaks/betterleaks" "$target/$found"; then
   echo "keep  $found (already has the hooks)"
 else
   todo "merge the hooks from onboarding/$platform/$found into $found"

@@ -416,6 +416,7 @@ Renovate не знает, совместима ли новая версия. Ren
 | Ложная проблема SAST | Добавьте путь в `.semgrepignore` или задайте `semgrep-args: --exclude-rule <id>`. |
 | Правило для CI-конфигурации | Используйте `.github/zizmor.yml`, `.github/actionlint.yaml` или `.poutine.yml`. |
 | Правило hadolint | Добавьте его в `.hadolint.yaml`, например `ignored: [DL3008]`. |
+| Dockerfile с ошибками для тестов | Добавьте путь в `.hadolintignore`. Пишите один путь или шаблон в строке. |
 
 Чтобы создать baseline секретов, сначала замените секреты. Затем выполните команду:
 

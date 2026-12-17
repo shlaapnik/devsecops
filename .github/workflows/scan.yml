@@ -187,7 +187,7 @@ jobs:
           diff=$({
             git -C "$SCAN_PATH" diff --name-only "$range" -- \
               .betterleaksignore .gitleaksignore .betterleaks.toml .gitleaks.toml .semgrepignore .semgrep \
-              .grype.yaml .grype.yml .grype .hadolint.yaml .hadolint.yml zizmor.yml .github/zizmor.yml \
+              .grype.yaml .grype.yml .grype .hadolint.yaml .hadolint.yml .hadolintignore zizmor.yml .github/zizmor.yml \
               .github/actionlint.yaml .github/actionlint.yml .devsecops
             # The calling workflow can turn checks off.
             git diff --name-only -G 'enforce|skip|fail-on-severity|secrets-confidence|semgrep-config|semgrep-args' \
@@ -564,9 +564,20 @@ jobs:
           out="$RUNNER_TEMP/devsecops"
           mkdir -p "$out" "$RUNNER_TEMP/home/tmp"
           cd "$SCAN_PATH"
+          # A Dockerfile that is wrong on purpose, for example a test input, is listed in .hadolintignore.
+          skip=(-not -path './.git/*' -not -path '*/node_modules/*')
+          if [[ -f .hadolintignore ]]; then
+            while IFS= read -r pattern || [[ -n "$pattern" ]]; do
+              pattern="${pattern%$'\r'}"
+              [[ -z "$pattern" || "$pattern" == '#'* ]] && continue
+              pattern="${pattern#./}"
+              pattern="${pattern%/}"
+              skip+=(-not -path "./$pattern" -not -path "./$pattern/*")
+            done < .hadolintignore
+          fi
           mapfile -t files < <(find . -type f \
             \( -name Dockerfile -o -name 'Dockerfile.*' -o -name '*.Dockerfile' -o -name '*.dockerfile' -o -name Containerfile \) \
-            -not -path './.git/*' -not -path '*/node_modules/*' | sort)
+            "${skip[@]}" | sort)
           if (( ${#files[@]} == 0 )); then
             echo "No Dockerfiles here"
             echo "findings=0" >> "$GITHUB_OUTPUT"

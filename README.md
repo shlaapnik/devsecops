@@ -418,6 +418,7 @@ The script does not change or replace a file that exists:
 | A false SAST issue | Add the path to `.semgrepignore`, or set `semgrep-args: --exclude-rule <id>`. |
 | A CI configuration rule | Use `.github/zizmor.yml`, `.github/actionlint.yaml` or `.poutine.yml`. |
 | A hadolint rule | Add it to `.hadolint.yaml`, for example `ignored: [DL3008]`. |
+| A Dockerfile that is wrong on purpose, for example a test input | Add the path to `.hadolintignore`. Write one path or pattern on each line. |
 
 To make a baseline of secrets, replace the secrets first. Then run this command:
 
