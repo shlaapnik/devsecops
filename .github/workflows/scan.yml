@@ -217,7 +217,7 @@ jobs:
       - name: Upload SARIF to code scanning (public repositories)
         if: ${{ !cancelled() && inputs.upload-sarif && github.event.repository.private != true && steps.scan.outputs.report == 'true' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/devsecops/betterleaks.sarif
           category: ${{ inputs.report-name }}-secrets
@@ -344,7 +344,7 @@ jobs:
       - name: Upload SARIF to code scanning (public repositories)
         if: ${{ !cancelled() && inputs.upload-sarif && github.event.repository.private != true && steps.scan.outputs.report == 'true' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/devsecops/zizmor.sarif
           category: ${{ inputs.report-name }}-zizmor
@@ -423,7 +423,7 @@ jobs:
       - name: Upload SARIF to code scanning (public repositories)
         if: ${{ !cancelled() && inputs.upload-sarif && github.event.repository.private != true && steps.scan.outputs.report == 'true' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/devsecops/semgrep.sarif
           category: ${{ inputs.report-name }}-semgrep
@@ -526,7 +526,7 @@ jobs:
       - name: Upload SARIF to code scanning (public repositories)
         if: ${{ !cancelled() && inputs.upload-sarif && github.event.repository.private != true && steps.scan.outputs.report == 'true' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/devsecops/grype-source.sarif
           category: ${{ inputs.report-name }}-deps
@@ -615,7 +615,7 @@ jobs:
       - name: Upload SARIF to code scanning (public repositories)
         if: ${{ !cancelled() && inputs.upload-sarif && github.event.repository.private != true && steps.scan.outputs.report == 'true' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/devsecops/hadolint.sarif
           category: ${{ inputs.report-name }}-hadolint
@@ -719,7 +719,7 @@ jobs:
       - name: Upload SARIF to code scanning (public repositories)
         if: ${{ !cancelled() && inputs.upload-sarif && github.event.repository.private != true && steps.scan.outputs.report == 'true' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/devsecops/grype-image.sarif
           category: ${{ inputs.report-name }}-image
