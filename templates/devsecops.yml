@@ -235,7 +235,7 @@ devsecops-sast:
 devsecops-deps:
   extends: .devsecops-base
   image:
-    name: anchore/grype:v0.122.1-debug@sha256:123579d16feeadc9f1a6b28d8bc27edeead34a1ff37d6784070f61af669391ef
+    name: anchore/grype:v0.124.0-debug@sha256:305513897637ed1fcd405162c87e3d584df1ed82e5670fc21819b14ae7f35401
     entrypoint: [""]
   rules:
     - if: $DEVSECOPS_SKIP =~ /deps/
@@ -388,7 +388,7 @@ devsecops-image-build:
 devsecops-image:
   extends: .devsecops-base
   image:
-    name: anchore/grype:v0.122.1-debug@sha256:123579d16feeadc9f1a6b28d8bc27edeead34a1ff37d6784070f61af669391ef
+    name: anchore/grype:v0.124.0-debug@sha256:305513897637ed1fcd405162c87e3d584df1ed82e5670fc21819b14ae7f35401
     entrypoint: [""]
   needs:
     - job: devsecops-image-build
