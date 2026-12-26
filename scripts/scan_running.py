@@ -30,7 +30,7 @@ from pathlib import Path
 
 # The -debug variant has a shell, which writes stdin to a file for Grype.
 GRYPE_IMAGE = (
-    "anchore/grype:v0.122.1-debug@sha256:123579d16feeadc9f1a6b28d8bc27edeead34a1ff37d6784070f61af669391ef"
+    "anchore/grype:v0.124.0-debug@sha256:305513897637ed1fcd405162c87e3d584df1ed82e5670fc21819b14ae7f35401"
 )
 RANK = {"negligible": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 SHOWN = 5  # packages per image in the message; Telegram cuts a message at 4096 characters
