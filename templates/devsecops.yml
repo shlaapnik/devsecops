@@ -167,7 +167,7 @@ devsecops-secrets:
 devsecops-ci:
   extends: .devsecops-base
   image:
-    name: ghcr.io/boostsecurityio/poutine:1.1.6@sha256:722a8e0999b583c1540fe2974e691032b2d9d21b9256a17965132b6bfd0081b0
+    name: ghcr.io/boostsecurityio/poutine:1.1.7@sha256:14eeef60f4af81a0216c06814904d22ab559ab43634b9fd1c31d922987e05fba
     entrypoint: [""]
   rules:
     - if: $DEVSECOPS_SKIP =~ /ci/
